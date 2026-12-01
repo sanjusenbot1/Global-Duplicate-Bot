@@ -20,8 +20,7 @@ This build adds **global cross-channel duplicate detection using Telegram `file_
 | `TELEGRAM_HASH` | Yes | API hash from my.telegram.org |
 | `OWNER_ID` | Yes | Your numeric Telegram user ID |
 | `DATABASE_URL` | Yes | MongoDB Atlas connection URI |
-| `HELPER_TOKENS` | For scanning | Space-separated helper bot tokens with access to the channels |
-| `USER_SESSION_STRING` | If deletion is used | User session used by the existing delete feature |
+| `USER_SESSION_STRING` | Yes, for scanning | One Telegram user session with access to every channel to scan |
 | `RUN_UPDATE_SCRIPT` | No | Leave `false`; enables legacy updater only when `true` |
 | `UPSTREAM_REPO` | No | Leave empty unless intentionally using the legacy updater |
 | `UPSTREAM_BRANCH` | No | Existing upstream branch setting; not needed for this build |
@@ -53,11 +52,19 @@ The supplied Dockerfile runs `start.sh`, which starts the bot directly. No web p
 1. Push the contents of this `Duplicate` directory to GitHub with `render.yaml` at the repository root.
 2. In Render, choose **New → Blueprint** and select the repository.
 3. Review the `global-duplicate-bot` background worker.
-4. Add the secret values for `BOT_TOKEN`, `TELEGRAM_API`, `TELEGRAM_HASH`, `OWNER_ID`, `DATABASE_URL`, and `HELPER_TOKENS` when prompted. Add `USER_SESSION_STRING` if you use duplicate deletion.
+4. Add `BOT_TOKEN`, `TELEGRAM_API`, `TELEGRAM_HASH`, `OWNER_ID`, `DATABASE_URL`, and `USER_SESSION_STRING`. Helper bot tokens are no longer used.
 5. Deploy the worker. This is configured as a persistent background worker; it is not a free static/web site. Select an available paid worker plan if required by your Render account/region.
 6. Keep a single worker instance for a single bot token.
 
 If you deploy manually instead of using the Blueprint, choose a **Background Worker**, Docker runtime, and the repository-root `Dockerfile`.
+
+## Helper-free and faster scanning
+
+- The scan reader is the single `USER_SESSION_STRING` account; helper bot tokens are removed.
+- The user account must be a member of every target channel and have permission to read its history.
+- Telegram history is fetched in batches of up to 100 message IDs. Fingerprint database work is processed with bounded concurrency (20 tasks) to reduce per-message wait time.
+- The scanner discovers the latest message by reading chat history; it no longer posts and deletes a sentinel message in the channel.
+- Actual throughput still depends on Telegram rate limits, channel size, host resources, and MongoDB latency.
 
 ## How the global matching behaves
 

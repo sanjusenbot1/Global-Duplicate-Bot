@@ -60,7 +60,6 @@ async def main():
     await gather(
         TgClient.start_bot(),
         TgClient.start_user(),
-        TgClient.start_helper_bots(),
     )
     await gather(load_configurations(), update_variables())
 

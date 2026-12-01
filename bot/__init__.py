@@ -50,7 +50,6 @@ user_data = {}
 shortener_dict = {}
 var_list = [
     "BOT_TOKEN",
-    "HELPER_TOKENS",
     "USER_SESSION_STRING",
     "DEDUP_CHANNELS",
     "TELEGRAM_API",

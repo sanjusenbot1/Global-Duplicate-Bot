@@ -4,7 +4,6 @@ from html import escape
 from datetime import datetime, timezone
 from time import monotonic
 from uuid import uuid4
-from pyrogram.errors import FloodWait
 from ... import LOGGER
 from ...core.config_manager import Config
 from .status import finish_status, send_status, update_status
@@ -261,7 +260,7 @@ class ScanManager:
                     reports.append("\n".join([
                         f"╭━━━「 ⚠ {escape(str(state.chat_title(channel_id)))} SCAN REPORT 」━━━╮",
                         "┃",
-                        "┃  ⚠ SCAN FAILED — no helper bot could access this chat.",
+                        "┃  ⚠ SCAN FAILED — the configured user session could not access this chat.",
                         f"┃  ▸ Chat ID › <code>{channel_id}</code>",
                         "╰━━━━━━━━━━━━━━━━━━━━━━╯",
                     ]))
@@ -406,11 +405,16 @@ class ScanManager:
             return True
         if not isinstance(messages, (list, tuple)):
             messages = [messages]
-        for message in messages:
-            if message is not None and not getattr(message, "empty", False):
-                self.state.messages_scanned += 1
-                self.state.metrics(channel_id)["messages_scanned"] += 1
-            await self._handle_message(channel_id, message)
+        semaphore = asyncio.Semaphore(20)
+
+        async def process_one(message):
+            async with semaphore:
+                if message is not None and not getattr(message, "empty", False):
+                    self.state.messages_scanned += 1
+                    self.state.metrics(channel_id)["messages_scanned"] += 1
+                await self._handle_message(channel_id, message)
+
+        await asyncio.gather(*(process_one(message) for message in messages))
         return True
 
     async def _handle_message(self, channel_id, message):
@@ -507,30 +511,23 @@ class ScanManager:
             )
 
     async def _detect_last_id(self, channel_id):
-        results = await asyncio.gather(
-            *(self._sentinel(channel_id, client) for client in self.pool.clients),
-            return_exceptions=True,
-        )
-        last_id = None
-        for client, result in zip(self.pool.clients, results):
-            if isinstance(result, BaseException) or result is None:
-                self._excluded.setdefault(channel_id, set()).add(client)
-                if isinstance(result, BaseException):
-                    LOGGER.warning("Helper %s cannot access chat %s: %s", client.name, channel_id, result)
-                continue
-            last_id = result if last_id is None else max(last_id, result)
-        if last_id is None:
-            LOGGER.warning("No helper could resolve chat %s", channel_id)
-        return last_id
+        """Read the latest existing message without posting a sentinel message."""
+        async def latest_message_id(client):
+            async for message in client.get_chat_history(channel_id, limit=1):
+                return message.id
+            return 0
 
-    async def _sentinel(self, channel_id, client):
         try:
-            sent = await client.send_message(channel_id, Config.SENTINEL_TEXT)
-            await client.delete_messages(channel_id, sent.id)
-            return sent.id
-        except FloodWait as error:
-            self.pool.cool(client, getattr(error, "value", 0))
-            raise
+            last_id = await self.pool.call(
+                latest_message_id,
+                timeout=Config.REQUEST_TIMEOUT,
+            )
+            if not last_id:
+                LOGGER.warning("No messages found in chat %s", channel_id)
+            return last_id
+        except Exception as error:
+            LOGGER.warning("Could not read chat history for %s: %s", channel_id, error)
+            return None
 
     async def _checkpoint(self, force):
         now = monotonic()

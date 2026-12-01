@@ -1,4 +1,3 @@
-from ast import literal_eval
 from pyrogram import Client, enums
 from pyrogram.errors import FloodWait
 from asyncio import Lock, gather, sleep
@@ -18,13 +17,9 @@ def db_partition_id(bot_id):
 
 class TgClient:
     _lock = Lock()
-    _hlock = Lock()
 
     bot = None
     user = None
-    helper_bots = {}
-    helper_loads = {}
-
     BNAME = ""
     ID = 0
     PARTITION = ""
@@ -45,83 +40,6 @@ class TgClient:
             if param in signature(Client.__init__).parameters:
                 kwargs[param] = value
         return Client(*args, **kwargs)
-
-    @classmethod
-    def _parse_proxies(cls, raw):
-        if not raw:
-            return []
-        proxies = []
-        for line in raw.split("\n"):
-            line = line.strip()
-            if not line:
-                proxies.append(None)
-                continue
-            try:
-                parsed = literal_eval(line)
-                proxies.append(parsed if isinstance(parsed, dict) else None)
-            except (ValueError, SyntaxError):
-                proxies.append(None)
-        return proxies
-
-    @classmethod
-    async def _retry_hclient(cls, no, b_token, delay, proxy=None):
-        await sleep(delay)
-        try:
-            hbot = cls.wztgClient(
-                f"zake-HBot{no}",
-                bot_token=b_token,
-                no_updates=True,
-                proxy=proxy,
-            )
-            await hbot.start()
-            LOGGER.info(f"Helper Bot [@{hbot.me.username}] Started!")
-            cls.helper_bots[no], cls.helper_loads[no] = hbot, 0
-        except FloodWait as e:
-            LOGGER.warning(f"Helper Bot{no} FloodWait: Retrying in {e.value}s...")
-            bot_loop.create_task(cls._retry_hclient(no, b_token, e.value, proxy))
-        except Exception as e:
-            LOGGER.error(f"Failed to start helper bot {no} from HELPER_TOKENS. {e}")
-
-    @classmethod
-    async def start_hclient(cls, no, b_token, proxy=None):
-        try:
-            hbot = cls.wztgClient(
-                f"zake-HBot{no}",
-                bot_token=b_token,
-                no_updates=True,
-                proxy=proxy,
-            )
-            await hbot.start()
-            LOGGER.info(f"Helper Bot [@{hbot.me.username}] Started!")
-            cls.helper_bots[no], cls.helper_loads[no] = hbot, 0
-        except FloodWait as e:
-            LOGGER.warning(
-                f"Helper Bot{no} FloodWait: Retrying in {e.value}s (non-blocking)..."
-            )
-            bot_loop.create_task(cls._retry_hclient(no, b_token, e.value, proxy))
-        except Exception as e:
-            LOGGER.error(f"Failed to start helper bot {no} from HELPER_TOKENS. {e}")
-            cls.helper_bots.pop(no, None)
-
-    @classmethod
-    async def start_helper_bots(cls):
-        if not Config.HELPER_TOKENS:
-            return
-        LOGGER.info("Generating helper client from HELPER_TOKENS")
-        bot_proxies = cls._parse_proxies(Config.HELPER_BOT_PROXIES)
-        async with cls._hlock:
-            await gather(
-                *(
-                    cls.start_hclient(
-                        no,
-                        b_token,
-                        bot_proxies[no - 1]
-                        if bot_proxies and no - 1 < len(bot_proxies)
-                        else None,
-                    )
-                    for no, b_token in enumerate(Config.HELPER_TOKENS.split(), start=1)
-                )
-            )
 
     @classmethod
     async def start_bot(cls):
@@ -207,9 +125,6 @@ class TgClient:
             if cls.user:
                 clients.append(cls.user.stop())
                 cls.user = None
-            if cls.helper_bots:
-                clients.extend(h_bot.stop() for h_bot in cls.helper_bots.values())
-                cls.helper_bots = {}
             if clients:
                 await gather(*clients, return_exceptions=True)
             LOGGER.info("All Client(s) stopped")
@@ -220,7 +135,5 @@ class TgClient:
             await cls.bot.restart()
             if cls.user:
                 await cls.user.restart()
-            if cls.helper_bots:
-                await gather(*[h_bot.restart() for h_bot in cls.helper_bots.values()])
             LOGGER.info("All Client(s) restarted")
                     

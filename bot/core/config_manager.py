@@ -6,10 +6,8 @@ class Config:
     TELEGRAM_API = 0
     TELEGRAM_HASH = ""
     BOT_TOKEN = ""
-    HELPER_TOKENS = ""
     USER_SESSION_STRING = ""
     TG_PROXY = None
-    HELPER_BOT_PROXIES = None
     OWNER_ID = 0
     AUTHORIZED_CHATS = ""
     DEDUP_CHANNELS = ""
@@ -35,7 +33,7 @@ class Config:
     UPSTREAM_BRANCH = "ddup"
     UPDATE_PKGS = True
 
-    BATCH_SIZE = 5
+    BATCH_SIZE = 100
     PROGRESS_UPDATE_INTERVAL = 10.0
     CHECKPOINT_INTERVAL = 15.0
     HASH_CHUNK_SIZE = 1048576

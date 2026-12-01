@@ -40,19 +40,18 @@ def _parse_channel_ids(raw):
 def _manager():
     global _scan_manager
     if _scan_manager is None or not _scan_manager.running:
-        _scan_manager = ScanManager(
-            BotPool(list(TgClient.helper_bots.values())),
-            database,
-            BotPool([TgClient.user]) if TgClient.user else None,
-        )
+        if TgClient.user is None:
+            raise RuntimeError("USER_SESSION_STRING is required for channel scanning.")
+        user_pool = BotPool([TgClient.user])
+        _scan_manager = ScanManager(user_pool, database, user_pool)
     return _scan_manager
 
 
 def _prerequisite(scan=False):
     if not Config.DATABASE_URL or database.db is None:
         return "DeDup needs DATABASE_URL and an active MongoDB connection."
-    if scan and not TgClient.helper_bots:
-        return "No HELPER_TOKENS client is running; configure and restart the bot."
+    if scan and TgClient.user is None:
+        return "USER_SESSION_STRING is required. Add your Telegram user session and restart the bot."
     return None
 
 
@@ -74,7 +73,7 @@ def _developer_close_buttons(user_id):
 
 
 async def _chat_name(channel_id):
-    clients = list(TgClient.helper_bots.values()) or ([TgClient.bot] if TgClient.bot else [])
+    clients = [TgClient.user] if TgClient.user else []
     for client in clients:
         try:
             chat = await client.get_chat(channel_id)

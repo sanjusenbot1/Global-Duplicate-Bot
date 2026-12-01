@@ -182,8 +182,7 @@ docker-compose down -v
 ### Optional Variables
 
 - **`AUTHORIZED_CHATS`** - Comma-separated Telegram chat IDs where the bot is authorized to work
-- **`HELPER_TOKENS`** - Space-separated helper bot tokens used to read/scan target chats
-- **`USER_SESSION_STRING`** - User session used only to delete duplicate messages
+- **`USER_SESSION_STRING`** - Required single Telegram user session used to read/scan target channels and existing user-account operations
 - **`AUTHOR_NAME`** - Name displayed as the author of generated content
 - **`AUTHOR_URL`** - Telegram or website URL associated with the author
 - **`BASE_URL`** - Base URL used for web access or external services
@@ -200,9 +199,8 @@ docker-compose down -v
 - **`VERIFY_TIMEOUT`** - Timeout duration for user verification
 
 
-- **`HELPER_BOT_PROXIES`** - Optional proxy configuration for helper bots
 - **`DEDUP_CHANNELS`** - Optional comma-separated default DeDup chat IDs
-- **`BATCH_SIZE`** - Number of message IDs processed in one scan batch
+- **`BATCH_SIZE`** - Number of message IDs processed in one scan batch (default 100 in this build)
 - **`PROGRESS_UPDATE_INTERVAL`** - Status-message refresh interval in seconds
 - **`CHECKPOINT_INTERVAL`** - Scan checkpoint interval in seconds
 - **`HASH_CHUNK_SIZE`** - File hashing read chunk size in bytes
